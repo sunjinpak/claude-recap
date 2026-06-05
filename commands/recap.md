@@ -1,0 +1,96 @@
+# Recap (end-of-session retrospective + learning loop)
+
+Reflect on the current session and feed mistakes back into a persistent learning system, so the assistant gets better at *your* preferences over time.
+
+> This is a Claude Code **slash command**. Drop it at `~/.claude/commands/recap.md`
+> (or your project's `.claude/commands/`) and run `/recap`.
+> Set the three paths in the **Config** block below to your own setup.
+
+## Config (edit these)
+
+- `VAULT` = your notes/daily-notes directory (this template assumes Markdown daily notes, e.g. an Obsidian vault). Example: `~/notes`
+- `MEMORY_DIR` = where durable memories live (one fact per file). Example: `~/.claude/memory`
+- `MEMORY_INDEX` = `MEMORY_DIR/MEMORY.md` (a one-line-per-memory index loaded each session)
+- `INSTRUCTIONS` = your global instructions file. Example: `~/.claude/CLAUDE.md`
+
+## Workflow
+
+### 1. Record what you did today (dual record)
+
+**(a) Daily note — journal style**
+- File: `VAULT/{YYYY-MM-DD}.md`
+- Briefly list what you did this session, by time/topic (bullets).
+- If the file exists, append a `## Recap ({HH:MM})` section.
+- Journal tone: what you did, what decisions/conversations happened.
+
+**(b) Wiki / knowledge base — by topic**
+- Incrementally update topic pages (create if missing). Suggested folders:
+  - `Wiki/Courses/` — coursework
+  - `Wiki/Research/` — research projects
+  - `Wiki/Concepts/` — concepts/knowledge
+  - `Wiki/Systems/` — tools/infrastructure you built
+- Reinforce existing pages; filename is topic-based (e.g. `Wiki/Research/Thesis.md`).
+
+### 2. Identify mistakes (brief)
+Extract from the session conversation:
+- Explicit user corrections ("no", "redo that", "why did you X")
+- Anything that needed a retry / rework
+- Detours caused by a wrong assumption
+- Tool/skill selection mistakes
+
+Each mistake on **one line**: `[mistake] -> [root cause] -> [where it gets fixed]`
+
+### 3. Decide where each fix lives
+
+| Mistake type | Where it goes |
+|--------------|---------------|
+| Behavioral pattern / preference (recurring) | a **feedback** memory in `MEMORY_DIR` |
+| Hard rule (must-never-do) | a **rule** memory in `MEMORY_DIR` |
+| Procedure (how to do something) | a **workflow** memory in `MEMORY_DIR` |
+| Tool/skill selection error | edit the relevant section of `INSTRUCTIONS` |
+| Automatable behavior | consider a Claude Code **hook** (needs user approval) |
+| Slash-command / skill defect | edit that command/skill file directly |
+
+#### 3a. Hub-first gate (required before creating a NEW memory)
+
+Before making a new memory file, decide in this order:
+
+1. **Search** existing memories (glob/grep by prefix, e.g. `rule_*`, `workflow_*`).
+2. **If a hub already covers the same durable rule/workflow/preference** -> add a concise structured entry to that hub (do NOT create a new file).
+3. **Useful but not yet durable** -> leave it in the daily note only (do not promote to memory).
+4. **Create a new memory file ONLY when all hold:** not covered by an existing hub, **stable** (not one-off), **reusable** (applies to future sessions), **user-specific** (not derivable from code/docs) — or it is a **repeat-failure correction**.
+5. **If the best hub is growing too broad / bloated** -> report it as a split/merge candidate instead of stuffing it.
+
+**Hub scope check**: before reinforcing a hub, confirm the new entry matches the hub's stated scope. If not, report it as a separate hub candidate (prevents semantic drift).
+
+### 4. Apply fixes (automatically, no confirmation)
+- Memory / instructions(tool-map section only) / skill edits: apply directly.
+- New memory files must pass the **Hub-first gate (3a)** (else daily note only).
+- After creating a new memory, add one line to `MEMORY_INDEX`.
+- Edit only the tool/skill-map section of `INSTRUCTIONS` automatically; other sections -> report as "suggested edits" for the user to approve.
+- **Exception**: adding a hook needs user approval (it changes harness behavior).
+
+### 5. Final report (concise)
+- Daily note path
+- Wiki pages updated (N, with paths)
+- Mistakes (N, one line each)
+- Fixes applied (N, one line each: where + what)
+- **Memory health** (one line): `MEMORY_INDEX = N lines`, `INSTRUCTIONS = N lines`, `hubs updated: [...]`, `new memories: N`, `merge candidates: [...]`, `oversized hubs: [...]`, `review candidates: [...]` (old + unlinked + duplicate + contradictory — call them "review candidates", not "stale")
+- **Suggested edits to INSTRUCTIONS** (changes not auto-applied — for user approval): section + proposed change (only if any)
+
+### 5a. Size trigger check (optional but recommended)
+
+Keep the always-loaded files from bloating:
+```bash
+wc -l MEMORY_INDEX INSTRUCTIONS
+```
+Pick your own thresholds. Example: warn at 175 lines, act at 185 (for a ~200-line budget). When over threshold, **tell the user** and ask before trimming — never auto-trim. If the user says it feels "slow," surface the size even under threshold.
+
+## Rules
+- Daily note = journal tone; Wiki = durable topic knowledge. Write both.
+- If there were no mistakes, say so honestly ("no major mistakes today") — don't invent them.
+- Every memory file includes a **Why:** and a **How to apply:** line.
+- **Hub-first default**: pass gate 3a before any new memory; otherwise daily note only. (memory != raw capture; memory = durable rules only)
+- **Protect INSTRUCTIONS**: don't auto-edit non-tool-map sections; report as suggested edits and let the user approve.
+- **Preserve hub scope**: when a new entry doesn't fit a hub's scope, report a separate hub candidate (prevents drift).
+- Apply automatically — don't ask "should I add this?"; just do it (hooks and non-tool-map INSTRUCTIONS edits are the exceptions).
