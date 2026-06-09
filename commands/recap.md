@@ -32,7 +32,7 @@ Reflect on the current session and feed mistakes back into a persistent learning
   - `Wiki/Systems/` — tools/infrastructure you built
 - Reinforce existing pages; filename is topic-based (e.g. `Wiki/Research/Thesis.md`).
 
-### 1.5 Draft-learn sweep (optional — auto preference learning)
+### 1.5 Draft-learn sweep (optional: auto preference learning)
 
 If you run a snapshot system that records the **assistant-authored** version of tracked drafts (so any later divergence is provably *your* edit), recap can learn from your edits automatically, with no need to say "learn from this" each time. Skip this step if you don't use one.
 
