@@ -46,6 +46,7 @@ python3 - <<'PY'
 import json, subprocess, os
 DL=os.path.expanduser(os.environ.get("DRAFT_LEARN","~/draft-learn"))
 diff=os.path.join(DL,"draft_diff.py"); led=os.path.join(DL,"ledger.jsonl")
+if not os.path.exists(led): raise SystemExit("draft-learn: no ledger yet")
 seen=set()
 for line in open(led, encoding="utf-8"):
     try: seen.add(json.loads(line)["source"])
