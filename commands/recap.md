@@ -12,6 +12,7 @@ Reflect on the current session and feed mistakes back into a persistent learning
 - `MEMORY_DIR` = where durable memories live (one fact per file). Example: `~/.claude/memory`
 - `MEMORY_INDEX` = `MEMORY_DIR/MEMORY.md` (a one-line-per-memory index loaded each session)
 - `INSTRUCTIONS` = your global instructions file. Example: `~/.claude/CLAUDE.md`
+- `DRAFT_LEARN` = (optional) directory of your draft-snapshot system, if you run one (see step 1.5). Example: `~/draft-learn`
 
 ## Workflow
 
@@ -30,6 +31,41 @@ Reflect on the current session and feed mistakes back into a persistent learning
   - `Wiki/Concepts/` — concepts/knowledge
   - `Wiki/Systems/` — tools/infrastructure you built
 - Reinforce existing pages; filename is topic-based (e.g. `Wiki/Research/Thesis.md`).
+
+### 1.5 Draft-learn sweep (optional — auto preference learning)
+
+If you run a snapshot system that records the **assistant-authored** version of tracked drafts (so any later divergence is provably *your* edit), recap can learn from your edits automatically, with no need to say "learn from this" each time. Skip this step if you don't use one.
+
+Such a system has three pieces: a `snapshots/` store, a `ledger.jsonl` listing each tracked `source` path, and a `draft_diff` helper returning `no_baseline | no_divergence | diverged` for a file.
+
+**⚠️ Order**: run this sweep **before** writing the daily note or overwriting any tracked draft, so your edits aren't absorbed into a fresh assistant snapshot (baseline contamination).
+
+**(a) Auto-detect diverged files**: walk the ledger's `source` entries; find the ones you edited (diverged from the latest assistant snapshot):
+```bash
+python3 - <<'PY'
+import json, subprocess, os
+DL=os.path.expanduser(os.environ.get("DRAFT_LEARN","~/draft-learn"))
+diff=os.path.join(DL,"draft_diff.py"); led=os.path.join(DL,"ledger.jsonl")
+seen=set()
+for line in open(led, encoding="utf-8"):
+    try: seen.add(json.loads(line)["source"])
+    except: pass
+for src in sorted(seen):
+    if not os.path.exists(src): continue
+    out=subprocess.run(["python3",diff,src,"--json"],capture_output=True,text=True).stdout
+    try: d=json.loads(out)
+    except: continue
+    if d.get("status")=="diverged": print("DIVERGED", src)
+PY
+```
+
+**(b)** For each DIVERGED file, classify the edits (tone / wording / structure / fact / addition / deletion / typo). Promote only **recurring (>=2x)** patterns to the matching memory hub; record one-offs as candidates. Skip typos (your own slips); report only.
+
+**(c) Non-file / external deliverables** (e.g. sent email): if you staged the assistant's first draft in a tracked folder and then edited and sent it yourself, fetch the final from your Sent mailbox and compare it against the staged snapshot.
+
+**(d)** After learning, treat your version as the new baseline for the next round.
+
+Report one line in step 5: `draft-learn: N diverged, M learned (K promoted / L candidate)`. If 0 diverged, "no edits today".
 
 ### 2. Identify mistakes (brief)
 Extract from the session conversation:
@@ -75,6 +111,7 @@ Before making a new memory file, decide in this order:
 - Wiki pages updated (N, with paths)
 - Mistakes (N, one line each)
 - Fixes applied (N, one line each: where + what)
+- **Draft-learn sweep** (if used): `N diverged, M learned (K promoted / L candidate)`, or "no edits today"
 - **Memory health** (one line): `MEMORY_INDEX = N lines`, `INSTRUCTIONS = N lines`, `hubs updated: [...]`, `new memories: N`, `merge candidates: [...]`, `oversized hubs: [...]`, `review candidates: [...]` (old + unlinked + duplicate + contradictory — call them "review candidates", not "stale")
 - **Suggested edits to INSTRUCTIONS** (changes not auto-applied — for user approval): section + proposed change (only if any)
 
