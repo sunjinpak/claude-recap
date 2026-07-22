@@ -4,7 +4,7 @@ Reflect on the current session and feed mistakes back into a persistent learning
 
 > This is a Claude Code **slash command**. Drop it at `~/.claude/commands/recap.md`
 > (or your project's `.claude/commands/`) and run `/recap`.
-> Set the three paths in the **Config** block below to your own setup.
+> Set the paths in the **Config** block below to your own setup.
 
 ## Config (edit these)
 
@@ -12,6 +12,7 @@ Reflect on the current session and feed mistakes back into a persistent learning
 - `MEMORY_DIR` = where durable memories live (one fact per file). Example: `~/.claude/memory`
 - `MEMORY_INDEX` = `MEMORY_DIR/MEMORY.md` (a one-line-per-memory index loaded each session)
 - `INSTRUCTIONS` = your global instructions file. Example: `~/.claude/CLAUDE.md`
+- `SIGNALS` = `MEMORY_DIR/_signals.md` (optional: the feedback-signal ledger, see step 3b and `templates/signals.md`)
 - `DRAFT_LEARN` = (optional) directory of your draft-snapshot system, if you run one (see step 1.5). Example: `~/draft-learn`
 
 ## Workflow
@@ -68,14 +69,23 @@ PY
 
 Report one line in step 5: `draft-learn: N diverged, M learned (K promoted / L candidate)`. If 0 diverged, "no edits today".
 
-### 2. Identify mistakes (brief)
-Extract from the session conversation:
+### 2. Identify mistakes AND wins (brief, bidirectional)
+
+Extract **both directions** of signal from the session conversation:
+
+**Negative signals (mistakes / corrections)**:
 - Explicit user corrections ("no", "redo that", "why did you X")
 - Anything that needed a retry / rework
 - Detours caused by a wrong assumption
 - Tool/skill selection mistakes
 
+**Positive signals (praise / approval)**:
+- Explicit praise ("nice", "this works well", "keep doing this")
+- The user explicitly adopting/approving a suggested approach
+- **Silence or simply moving on is NOT a signal** — don't manufacture wins.
+
 Each mistake on **one line**: `[mistake] -> [root cause] -> [where it gets fixed]`
+Each win on **one line**: `[what worked] -> [related rule/skill/memory slug]`
 
 ### 3. Decide where each fix lives
 
@@ -100,6 +110,21 @@ Before making a new memory file, decide in this order:
 
 **Hub scope check**: before reinforcing a hub, confirm the new entry matches the hub's stated scope. If not, report it as a separate hub candidate (prevents semantic drift).
 
+#### 3b. Signal ledger sweep (optional: praise/violation counters)
+
+Fold the bidirectional signals from step 2 into a lightweight counter ledger at `SIGNALS` (format + a working example: `templates/signals.md`). One line per item, counting `+` praise and `-` corrections per memory slug / `skill:<name>` / `agent:<name>`. **The ledger file's own header is canonical for format and thresholds — Read it first and follow it.** Summary:
+
+1. **Anti-double-count (required)**: on a repeat `/recap` in the same session, only sweep conversation **after** the previous recap's step-5 report. Update the ledger's `last-swept` stamp after every sweep.
+2. Map each signal to a slug (memory slug as-is / `skill:<name>` / `agent:<name>`; skip unmappable one-offs).
+3. Increment the counter + update last-event date + one-line note (add the line if missing).
+4. **Thresholds are edge-triggered** (act only on the crossing event, e.g. `-` 2→3, `+` 4→5; skip if the line already carries the `!esc` / `★` flag):
+   - `-` reaches 3 -> **escalation candidate** (convert the failing rule into a hook/validator, or rewrite it). Report in step 5 only; execute after user approval; then flag `!esc`.
+   - `+` reaches 5 -> **proven**: mark the memory's index entry with `★` (diet-protected). Targets without an index entry (skills/agents) get a ledger-only `★`.
+5. Items with no event for 6+ months (and no `★`) -> report as diet candidates in step 5 (never auto-delete).
+6. The ledger is **not** indexed in `MEMORY_INDEX` (zero per-session load cost; only recap reads/writes it).
+
+Why bother: over weeks this gives you *evidence* — which rules actually get violated (candidates for hard enforcement), which are proven and must survive any memory diet, and which were never referenced again (safe to prune).
+
 ### 4. Apply fixes (automatically, no confirmation)
 - Memory / instructions(tool-map section only) / skill edits: apply directly.
 - New memory files must pass the **Hub-first gate (3a)** (else daily note only).
@@ -113,6 +138,7 @@ Before making a new memory file, decide in this order:
 - Mistakes (N, one line each)
 - Fixes applied (N, one line each: where + what)
 - **Draft-learn sweep** (if used): `N diverged, M learned (K promoted / L candidate)`, or "no edits today"
+- **Signal sweep** (if used, one line): `signals: +N / -M, escalation candidates: [...], new ★: [...], 6mo diet candidates: [...]` — or "no explicit signals today"
 - **Memory health** (one line): `MEMORY_INDEX = N lines`, `INSTRUCTIONS = N lines`, `hubs updated: [...]`, `new memories: N`, `merge candidates: [...]`, `oversized hubs: [...]`, `review candidates: [...]` (old + unlinked + duplicate + contradictory — call them "review candidates", not "stale")
 - **Suggested edits to INSTRUCTIONS** (changes not auto-applied — for user approval): section + proposed change (only if any)
 
@@ -124,11 +150,32 @@ wc -l MEMORY_INDEX INSTRUCTIONS
 ```
 Pick your own thresholds. Example: warn at 175 lines, act at 185 (for a ~200-line budget). When over threshold, **tell the user** and ask before trimming — never auto-trim. If the user says it feels "slow," surface the size even under threshold.
 
+### 6. Session-end signal (always the very last output)
+
+After the step-5 report (and the 5a size check), print one of these markers at the **very bottom** of the output, separated by a horizontal rule, so it can't be confused with body text.
+
+**(a) Everything done, nothing awaiting a user decision** -> OK to close:
+```
+────────────────────────────
+✅ RECAP done — safe to end the session.
+────────────────────────────
+```
+
+**(b) Something still needs a user response before closing** (size-trigger fired / hook approval pending / suggested edits unapproved) -> hold:
+```
+────────────────────────────
+⏸️ RECAP done — but needs your call before closing: [one-line summary of what's pending]
+────────────────────────────
+```
+
+**Rule**: if only auto-applied fixes remain, use (a). If *anything* waits on the user (trim GO/NO-GO, hook approval, suggested INSTRUCTIONS edits), prefer (b) — don't reflexively stamp "all clear".
+
 ## Rules
 - Daily note = journal tone; Wiki = durable topic knowledge. Write both.
-- If there were no mistakes, say so honestly ("no major mistakes today") — don't invent them.
+- If there were no mistakes, say so honestly ("no major mistakes today") — don't invent them. Same for praise: no signal is no signal.
 - Every memory file includes a **Why:** and a **How to apply:** line.
 - **Hub-first default**: pass gate 3a before any new memory; otherwise daily note only. (memory != raw capture; memory = durable rules only)
 - **Protect INSTRUCTIONS**: don't auto-edit non-tool-map sections; report as suggested edits and let the user approve.
 - **Preserve hub scope**: when a new entry doesn't fit a hub's scope, report a separate hub candidate (prevents drift).
 - Apply automatically — don't ask "should I add this?"; just do it (hooks and non-tool-map INSTRUCTIONS edits are the exceptions).
+- **The session-end signal (step 6) is always the last thing printed** — ✅ if truly clear, ⏸️ if anything awaits the user.

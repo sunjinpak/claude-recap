@@ -2,11 +2,12 @@
 
 A simple end-of-session **retrospective + learning loop** for [Claude Code](https://claude.com/claude-code).
 
-Run `/recap` at the end of a working session. It does three things:
+Run `/recap` at the end of a working session. It does four things:
 
 1. **Journals** what you did into a dated daily note.
 2. **Distills knowledge** into topic pages (a personal wiki).
 3. **Learns from mistakes** — turns your corrections into durable "memories" so the assistant stops repeating them.
+4. **Keeps score** — an optional signal ledger counts praise and corrections per rule/skill/agent, so over weeks you get *evidence* of which lessons are proven (protect them), which keep failing (enforce them harder), and which went cold (prune them).
 
 The point: instead of re-explaining your preferences every session, you teach the assistant *once*, it writes the lesson down, and it loads that lesson automatically next time.
 
@@ -102,12 +103,33 @@ Next session, `workflow_run_tests` is in context and the assistant runs the righ
 
 ---
 
+## The signal ledger (optional evaluation loop)
+
+Learning *new* lessons is only half the loop — the other half is evaluating the lessons you already have. `/recap` sweeps each session for **explicit** feedback in both directions (praise and corrections; silence doesn't count) and tallies it in a single ledger file, one line per rule/skill/agent:
+
+```
+rule_no_force_push    +1 -5  v2026-06-18  !esc  "force-pushed a shared branch again"
+skill:reply-draft     +6 -0  ^2026-06-20  ★     "thread reply flow praised"
+```
+
+Crossing a threshold triggers action:
+
+- **5 praises** -> the lesson is *proven*: its index entry gets a `★` and survives any future memory trim.
+- **3 violations** -> the lesson isn't sticking as prose: `/recap` proposes escalating it into a hard enforcement (a Claude Code hook or validator script) instead of hoping the model remembers.
+- **6 months with no signal** -> prune candidate (reported, never auto-deleted).
+
+The ledger itself is never loaded into context — it costs nothing per session. See [`templates/signals.md`](templates/signals.md) for the format.
+
+---
+
 ## Design notes
 
 - **Hub-first.** New lessons get folded into an existing related memory ("hub") when possible, instead of spawning near-duplicate files. A new file is created only when the lesson is genuinely new, stable, reusable, and specific to you. This keeps the memory set small and high-signal.
-- **Honest mistakes.** If nothing went wrong, `/recap` says so instead of inventing a "lesson."
+- **Honest mistakes.** If nothing went wrong, `/recap` says so instead of inventing a "lesson." Same for praise — no signal is no signal.
+- **Evidence over vibes.** The signal ledger turns "I feel like this rule keeps failing" into a counter with dates, and memory-pruning decisions into something you can audit.
 - **Size budget.** The always-loaded index has a line budget; `/recap` warns you (and asks before trimming) when it grows too large.
 - **Your instructions are protected.** `/recap` won't silently rewrite your global instructions file beyond a designated section; other changes are proposed for your approval.
+- **Clean exit.** `/recap` ends with an explicit ✅ / ⏸️ marker: safe to close the session, or something still needs your call.
 
 ---
 
